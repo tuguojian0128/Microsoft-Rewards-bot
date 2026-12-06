@@ -33,6 +33,11 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = _NullStream()
 
+# 环境变量在 Python 初始化后不会重配已打开的流，必须显式设置。
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, 'reconfigure'):
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+
 os.environ.setdefault('PYTHONIOENCODING', 'utf-8')
 os.environ.setdefault('PYTHONUTF8', '1')
 
