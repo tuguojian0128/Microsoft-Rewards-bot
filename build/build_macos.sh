@@ -197,10 +197,12 @@ mkdir -p "${RES}/node_modules"
 # package.json 里 main 指向 dist/index.js，node 需要它来定位模块
 cp -f "${ROOT}/package.json" "${RES}/"
 
-if [[ ${WITH_CHROMIUM} -eq 1 ]]; then
+if [[ ${WITH_CHROMIUM} -eq 1 && -d "${OUT}/browser-cache/chromium-1228" ]]; then
+  cp -R "${OUT}/browser-cache" "${RES}/ms-playwright"
+elif [[ ${WITH_CHROMIUM} -eq 1 ]]; then
   say "预下载内置 Chromium 到 app 内（首次启动不再联网）"
   PLAYWRIGHT_BROWSERS_PATH="${RES}/ms-playwright" \
-    "${OUT}/runtime/node/node" "${RES}/node_modules/patchright/cli.js" install chromium || \
+    "${OUT}/runtime/node/node" "${RES}/node_modules/patchright/cli.js" install chromium --no-shell || \
     die "Chromium 下载失败，终止发布"
 fi
 

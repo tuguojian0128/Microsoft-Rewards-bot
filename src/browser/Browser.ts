@@ -122,6 +122,7 @@ class Browser {
 
             browser = await rebrowser.chromium.launch({
                 headless,
+                ...(!useSystemBrowser && { executablePath: rebrowser.chromium.executablePath() }),
                 ...(useRealChrome && { channel: 'chrome' as const }),
                 ...(useRealEdge && { channel: 'msedge' as const }),
                 ...(proxyConfig && { proxy: proxyConfig }),

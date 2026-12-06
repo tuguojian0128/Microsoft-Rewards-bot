@@ -5,7 +5,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(root, 'ms-playwright');
 require(path.join(root, 'node_modules/impit'));
 (async () => {
  const {chromium} = require(path.join(root, 'node_modules/patchright'));
- const browser = await chromium.launch({headless:true});
+ const browser = await chromium.launch({headless:true, executablePath:chromium.executablePath()});
  const page = await browser.newPage();
  await page.setContent('<title>bundled-browser-ok</title>');
  if(await page.title() !== 'bundled-browser-ok') throw Error('Browser smoke test failed');
