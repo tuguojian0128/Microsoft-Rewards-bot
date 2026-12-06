@@ -35,7 +35,7 @@ import poweroff  # noqa: E402
 import ui_theme  # noqa: E402
 import user_data  # noqa: E402
 from client_version import APP_NAME, APP_VERSION  # noqa: E402
-from runner import BotRunner, classify, detect_node, detect_system_chrome  # noqa: E402
+from runner import BotRunner, classify, detect_node, detect_system_chrome, missing_chromium_hint  # noqa: E402
 
 
 def _resolve_paths() -> tuple:
@@ -164,7 +164,7 @@ class App(ctk.CTk):
             ctk.ThemeManager.theme['CTkFont']['family'] = pc.ui_font_family()
         super().__init__()
         _init_fonts()
-        self.title('Microsoft Rewards 助手')
+        self.title(APP_NAME)
         self.geometry('1120x880')
         self.minsize(1000, 720)
         self.configure(fg_color=ui_theme.C['window'])
@@ -473,11 +473,18 @@ class App(ctk.CTk):
         cmb_geo.set((existing or {}).get('geo_locale', 'CN') or 'CN')
         cmb_lang.set((existing or {}).get('lang_code', 'zh-CN') or 'zh-CN')
 
-        ctk.CTkLabel(body, text='代理（选填）', font=FONT_BOLD).pack(anchor='w', pady=(8, 0))
+        proxy_header = ctk.CTkFrame(body, fg_color='transparent')
+        proxy_header.pack(fill='x', pady=(8, 4))
+        ctk.CTkLabel(proxy_header, text='代理（选填）', font=FONT_BOLD).pack(side='left')
+        ctk.CTkButton(
+            proxy_header, text='购买代理', width=88, height=28,
+            font=FONT_SMALL, corner_radius=8,
+            command=lambda: self._open_download('https://console.27ip.com/login?ref=CZPFYS'),
+        ).pack(side='right')
         ent_proxy_url = ctk.CTkEntry(body, font=FONT, placeholder_text='http://127.0.0.1 或 socks5://...')
         field('代理地址', ent_proxy_url)
         ent_proxy_port = ctk.CTkEntry(body, font=FONT, placeholder_text='8080')
-        field('代理端口', ent_proxy_port)
+        field('代理端口', ent_proxy_port, '不填写或填 0 使用本地直连。')
         ent_proxy_user = ctk.CTkEntry(body, font=FONT)
         field('代理用户名', ent_proxy_user, 'SOCKS 代理不支持带认证的写法。')
         ent_proxy_pwd = ctk.CTkEntry(body, font=FONT, show='●')
@@ -954,6 +961,9 @@ class App(ctk.CTk):
 
         # 系统浏览器若在后台常驻，会占住配置目录导致 CDP 建不起来
         channel = str((self.config_data or {}).get('browserChannel') or 'chromium')
+        if channel == 'chromium' and missing_chromium_hint():
+            messagebox.showwarning('浏览器组件未就绪', '内置 Chromium 尚未安装完成，请等待浏览器组件安装后再开始任务。')
+            return
         ok, hint = browser_guard.preflight(channel)
         if not ok:
             if messagebox.askyesno('浏览器还在运行', hint + '\n\n要现在结束这些进程吗？'):

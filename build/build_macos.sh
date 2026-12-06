@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# macOS 打包脚本 —— 产出 MRS助手.app / .dmg / .zip
+# macOS 打包脚本 —— 产出 Microsoft Rewards 助手.app / .dmg / .zip
 #
 #   ./build/build_macos.sh              # 完整构建（npm build + pyinstaller + 组装）
 #   ./build/build_macos.sh --skip-npm   # 跳过 npm install/build（dist 已有）
@@ -17,8 +17,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUT="${ROOT}/build_out"
-APP_NAME="MRS助手"
-VERSION="2026.12.6"
+APP_NAME="Microsoft Rewards 助手"
+VERSION="2026.12.6.1"
 
 SKIP_NPM=0
 MAKE_DMG=1
@@ -132,6 +132,8 @@ fi
 mkdir -p "${OUT}/runtime/node"
 cp -f "${NODE_BIN}" "${OUT}/runtime/node/node"
 chmod +x "${OUT}/runtime/node/node"
+# 移除宿主运行时的 Team ID 库验证限制，允许加载随包原生依赖。
+codesign --force --sign - "${OUT}/runtime/node/node"
 NODE_VER="$("${OUT}/runtime/node/node" -v)"
 say "随包 node：${NODE_VER}（${NODE_BIN}）"
 
@@ -199,7 +201,7 @@ if [[ ${WITH_CHROMIUM} -eq 1 ]]; then
   say "预下载内置 Chromium 到 app 内（首次启动不再联网）"
   PLAYWRIGHT_BROWSERS_PATH="${RES}/ms-playwright" \
     "${OUT}/runtime/node/node" "${RES}/node_modules/patchright/cli.js" install chromium || \
-    warn "Chromium 下载失败，首次运行时会提示用户自动安装"
+    die "Chromium 下载失败，终止发布"
 fi
 
 # ---------------------------------------------------------------- 签名
@@ -208,16 +210,19 @@ say "ad-hoc 签名"
 codesign --force --deep --sign - "${APP}" 2>&1 | sed 's/^/    /' || warn "签名失败，双击可能被拦截"
 codesign --verify --deep --strict "${APP}" 2>&1 | sed 's/^/    /' || warn "签名校验未通过"
 
+# 最终签名后真实加载原生依赖，不能只检查文件存在。
+(cd "${RES}" && "${RES}/runtime/node/node" -e "require('impit'); require('patchright'); console.log('Native runtime check OK')")
+
 # 打个 xattr 提示文件，方便用户遇到「已损坏」时自助处理
 cat > "${OUT}/如何打开.txt" <<TXT
 第一次打开如果提示「无法打开，因为无法验证开发者」或「已损坏」：
 
-  方法一（推荐）：在 Finder 里右键点 MRS助手 -> 打开 -> 再点「打开」
+  方法一（推荐）：在 Finder 里右键点 Microsoft Rewards 助手 -> 打开 -> 再点「打开」
   方法二（终端）：
       xattr -dr com.apple.quarantine "/Applications/${APP_NAME}.app"
 
 数据目录（账号、配置、登录态）：
-  ~/Library/Application Support/MRS助手
+  ~/Library/Application Support/Microsoft Rewards 助手
 TXT
 
 # ---------------------------------------------------------------- zip / dmg

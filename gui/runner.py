@@ -67,7 +67,8 @@ class BotRunner:
         env['PYTHONIOENCODING'] = 'utf-8'
         env['NODE_NO_WARNINGS'] = '1'
         # 浏览器缓存固定在用户数据目录，避免写进只读的 app bundle
-        env.setdefault('PLAYWRIGHT_BROWSERS_PATH', os.path.join(pc.data_root(), 'ms-playwright'))
+        bundled = os.path.join(app_root(), 'ms-playwright')
+        env['PLAYWRIGHT_BROWSERS_PATH'] = bundled if os.path.isdir(bundled) else os.path.join(pc.data_root(), 'ms-playwright')
         if env_overrides:
             env.update(env_overrides)
 

@@ -248,10 +248,14 @@ def child_env_for_slot(path: str, slot: Optional[int]) -> Dict[str, str]:
     """
     lines = load(path)
     env: Dict[str, str] = {}
+    if slot is None:
+        # 全部账号模式必须传入真实配置，不能用空 EMAIL 遮住后端的 .env。
+        for existing in all_slots(lines):
+            for name in FIELD_ORDER:
+                env[f'ACCOUNT_{existing}_{name}'] = raw_value(lines, existing, name) or ''
+        return env
     for existing in all_slots(lines):
         env[f'ACCOUNT_{existing}_EMAIL'] = ''
-    if slot is None:
-        return env
     for name in FIELD_ORDER:
         env[f'ACCOUNT_1_{name}'] = raw_value(lines, slot, name) or ''
     return env

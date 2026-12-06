@@ -1,57 +1,62 @@
-name: Build Windows EXE
-
-# 只有 Mac 也能拿到 exe：push 后 GitHub 在 windows-latest 上跑构建脚本，
-# 产物在 Actions 页的 Artifacts 里下载。打 v* tag 时同时挂到 Release。
+name: Build desktop release
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
-    tags: ['v*', '2026.*']
-  pull_request:
-    branches: [main, master]
-
+    tags: ['2026.*']
 permissions:
   contents: write
-
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.12 (with tkinter)
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Setup Node 24
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
-
-      - name: Build portable folder + zip
+      - name: Build with bundled browser
         shell: pwsh
-        run: ./build/build_windows.ps1
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        run: ./build/build_windows.ps1 -WithChromium
+      - name: Launch bundled browser and build installer
+        shell: pwsh
+        run: |
+          $stage = Get-ChildItem build_out -Directory | Where-Object Name -like '*-win-x64' | Select-Object -First 1
+          & "$($stage.FullName)/runtime/node/node.exe" build/check_browser.cjs $stage.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" build/installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
         with:
-          name: MRS助手-win-x64
-          path: build_out/*.zip
-          if-no-files-found: error
-          retention-days: 30
-
-
-      - name: Attach tagged Windows build to release
-        if: startsWith(github.ref, 'refs/tags/')
+          name: windows-installer
+          path: build_out/*Setup.exe
+      - name: Upload release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:GITHUB_REF_NAME build_out/*Setup.exe --clobber
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build with bundled browser
+        run: bash build/build_macos.sh --with-chromium
+      - name: Launch bundled browser
         run: |
-          $zip = Get-ChildItem build_out/*win-x64.zip | Select-Object -First 1
-          $asset = Join-Path $env:RUNNER_TEMP "MRS-Assistant-$env:GITHUB_REF_NAME-win-x64.zip"
-          Copy-Item $zip.FullName $asset
-          gh release upload $env:GITHUB_REF_NAME $asset --clobber
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ROOT="$PWD/build_out/pyi/Microsoft Rewards 助手.app/Contents/Resources/app"
+          "$ROOT/runtime/node/node" build/check_browser.cjs "$ROOT"
+      - name: Upload release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "build_out/Microsoft Rewards 助手-2026.12.6.1-macos-arm64.dmg" build_out/Microsoft-Rewards-Assistant-2026.12.6.1-macos-arm64.dmg
+          gh release upload "$GITHUB_REF_NAME" build_out/Microsoft-Rewards-Assistant-2026.12.6.1-macos-arm64.dmg --clobber

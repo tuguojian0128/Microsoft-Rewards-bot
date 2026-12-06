@@ -156,6 +156,7 @@ def chromium_cache_roots() -> list:
     override = os.environ.get('PLAYWRIGHT_BROWSERS_PATH', '').strip()
     if override and override != '0':
         roots.append(override)
+    roots.append(os.path.join(install_root(), 'ms-playwright'))
     roots.append(os.path.join(data_root(), 'ms-playwright'))
 
     if IS_WINDOWS:

@@ -96,6 +96,10 @@ function envInt(key: string, fallback: number): number {
 }
 
 function buildProxy(index: string): AccountProxy {
+    // 未填写端口表示本地直连，忽略残留的代理地址和凭据。
+    if (envInt(`ACCOUNT_${index}_PROXY_PORT`, 0) === 0) {
+        return { proxyHttp: false, url: '', port: 0, username: '', password: '' }
+    }
     return {
         proxyHttp: envBoolWithLegacy(`ACCOUNT_${index}_PROXY_HTTP`, `ACCOUNT_${index}_PROXY_AXIOS`, false),
         url: envStr(`ACCOUNT_${index}_PROXY_URL`) ?? '',

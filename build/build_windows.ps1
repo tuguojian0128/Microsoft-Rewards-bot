@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     Produces:
-        build_out\MRS助手-<ver>-win-x64\        <- portable folder, double-click MRS助手.exe
-        build_out\MRS助手-<ver>-win-x64.zip     <- distributable archive
+        build_out\Microsoft Rewards 助手-<ver>-win-x64\        <- portable folder, double-click Microsoft Rewards 助手.exe
+        build_out\Microsoft Rewards 助手-<ver>-win-x64.zip     <- distributable archive
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File build\build_windows.ps1
@@ -24,8 +24,8 @@ $env:PYTHONIOENCODING = 'utf-8'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $Root      = Split-Path -Parent $ScriptDir
 $Out       = Join-Path $Root 'build_out'
-$AppName   = 'MRS助手'
-$Version   = '2026.12.6'
+$AppName   = 'Microsoft Rewards 助手'
+$Version   = '2026.12.6.1'
 $Arch      = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
 
 function Say  ($m) { Write-Host "`n==> $m" -ForegroundColor Cyan }
@@ -190,7 +190,7 @@ if ($WithChromium) {
     Say 'Pre-downloading bundled Chromium into the app folder'
     $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $Stage 'ms-playwright'
     & (Join-Path $Stage 'runtime\node\node.exe') (Join-Path $Stage 'node_modules\patchright\cli.js') install chromium
-    if ($LASTEXITCODE -ne 0) { Warn 'Chromium download failed; first run will prompt the user' }
+    if ($LASTEXITCODE -ne 0) { Die 'Bundled Chromium download failed' }
     Remove-Item Env:\PLAYWRIGHT_BROWSERS_PATH
 }
 

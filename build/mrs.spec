@@ -22,8 +22,8 @@ ROOT = os.path.abspath(os.path.join(SPEC_DIR, '..'))
 GUI = os.path.join(ROOT, 'gui')
 ASSETS = os.path.join(ROOT, 'assets')
 
-APP_NAME = 'MRS助手'
-APP_VERSION = '2026.12.6'
+APP_NAME = 'Microsoft Rewards 助手'
+APP_VERSION = '2026.12.6.1'
 BUNDLE_ID = 'cn.hs2049.mrsassistant'
 
 # 随包的数据文件（相对 ROOT 的路径 -> 包内目标目录）
