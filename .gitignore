@@ -1,0 +1,31 @@
+# 构建产物
+build_out/
+dist/
+build/work/
+*.spec.bak
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+npm-debug.log*
+
+# 用户数据（绝不入包）
+.env
+.env.bak
+config.json
+config.json.bak
+clawbot-auth.json
+sessions/
+# 真实白名单绝不入仓；仓库里只放 gui/license_keys.example.py（构建脚本会自动复制）
+license_keys.py
+ms-playwright/
+diagnostics/
+logs/
+
+# 证书与临时文件
+*.log
+.DS_Store

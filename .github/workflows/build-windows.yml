@@ -1,0 +1,45 @@
+name: Build Windows EXE
+
+# 只有 Mac 也能拿到 exe：push 后 GitHub 在 windows-latest 上跑构建脚本，
+# 产物在 Actions 页的 Artifacts 里下载。打 v* tag 时同时挂到 Release。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*', '2026.*']
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12 (with tkinter)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build portable folder + zip
+        shell: pwsh
+        run: ./build/build_windows.ps1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MRS助手-win-x64
+          path: build_out/*.zip
+          if-no-files-found: error
+          retention-days: 30
+

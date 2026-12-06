@@ -1,0 +1,4 @@
+Source: https://github.com/google/fonts/tree/main/ofl/notosanssc
+Noto Sans SC, SIL Open Font License (see OFL.txt).
+Static weights 400 and 700 generated from the variable font with fontTools.
+Modified family name: MRS Sans SC. Bundled for consistent Windows/macOS UI typography.
