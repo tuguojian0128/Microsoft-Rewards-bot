@@ -19,6 +19,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $Root      = Split-Path -Parent $ScriptDir
 $Out       = Join-Path $Root 'build_out'
