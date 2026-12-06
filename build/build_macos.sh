@@ -6,6 +6,7 @@
 #   ./build/build_macos.sh --skip-npm   # 跳过 npm install/build（dist 已有）
 #   ./build/build_macos.sh --no-dmg     # 只出 .app 与 .zip
 #   ./build/build_macos.sh --with-chromium  # 额外预下载内置 Chromium（+180MB）
+#   ./build/build_macos.sh --output /path/to/output  # 独立输出目录，保留正在运行的旧版
 #
 # 前置：
 #   - Node：PATH 上有 ≥24 就用，没有会自动下载官方 v24；也可 --node PATH 指定
@@ -18,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUT="${ROOT}/build_out"
 APP_NAME="Microsoft Rewards 助手"
-VERSION="2026.12.6.1"
+VERSION="2026.12.6.2"
 
 SKIP_NPM=0
 MAKE_DMG=1
@@ -31,6 +32,7 @@ while [[ $# -gt 0 ]]; do
     --no-dmg) MAKE_DMG=0; shift ;;
     --with-chromium) WITH_CHROMIUM=1; shift ;;
     --node) NODE_SRC="$2"; shift 2 ;;
+    --output) OUT="$2"; shift 2 ;;
     -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "未知参数：$1"; exit 1 ;;
   esac
@@ -73,6 +75,9 @@ if ! "${PY}" -c 'import customtkinter, PIL, PyInstaller' >/dev/null 2>&1; then
   say "安装 Python 依赖（customtkinter / pillow / pyinstaller）"
   "${ROOT}/.venv/bin/pip" install -q customtkinter pillow pyinstaller
 fi
+
+[[ "${OUT}" = /* ]] || OUT="${ROOT}/${OUT}"
+mkdir -p "${OUT}"
 "${PY}" - <<'EOF'
 import sys, tkinter
 print('python', sys.version.split()[0], '| tk', tkinter.TkVersion)
@@ -224,7 +229,7 @@ cat > "${OUT}/如何打开.txt" <<TXT
       xattr -dr com.apple.quarantine "/Applications/${APP_NAME}.app"
 
 数据目录（账号、配置、登录态）：
-  ~/Library/Application Support/Microsoft Rewards 助手
+  ~/Library/Application Support/MRS助手
 TXT
 
 # ---------------------------------------------------------------- zip / dmg

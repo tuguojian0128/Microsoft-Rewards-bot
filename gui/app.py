@@ -25,6 +25,7 @@ import customtkinter as ctk
 if not getattr(sys, 'frozen', False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from account_table import AccountTable  # noqa: E402
 import authorization_utils  # noqa: E402
 import autostart  # noqa: E402
 import browser_guard  # noqa: E402
@@ -177,7 +178,6 @@ class App(ctk.CTk):
         self.config_data: Dict = cs.load(CONFIG_PATH, CONFIG_EXAMPLE)
         self.accounts: List[Dict] = []
         self.selected_slot: Optional[int] = None
-        self._row_frames: Dict[int, ctk.CTkFrame] = {}
         self.log_queue: 'queue.Queue[str]' = queue.Queue()
         self.runner = BotRunner()
         self.runner.on_line = lambda line: self.log_queue.put(line)
@@ -299,14 +299,11 @@ class App(ctk.CTk):
             text_color=MUTED,
         ).pack(side='right')
 
-        head = ctk.CTkFrame(frame, fg_color='transparent')
-        head.pack(fill='x', padx=14)
-        for label, width in (('邮箱', 320), ('区域', 70), ('语言', 90), ('代理', 190), ('凭据', 150)):
-            ctk.CTkLabel(head, text=label, width=width, anchor='w', font=FONT_SMALL,
-                         text_color=MUTED).pack(side='left')
-
-        self.acc_list = ctk.CTkScrollableFrame(frame, label_text='已配置账号', label_font=FONT)
-        self.acc_list.pack(fill='both', expand=True, padx=14, pady=(2, 14))
+        self.account_table = AccountTable(
+            frame, colors=ui_theme.C, font=FONT, heading_font=FONT_BOLD, small_font=FONT_SMALL,
+            on_select=self._select, on_edit=self._edit_account,
+        )
+        self.account_table.pack(fill='both', expand=True, padx=14, pady=(2, 14))
 
     def reload_accounts(self) -> None:
         try:
@@ -321,54 +318,7 @@ class App(ctk.CTk):
         self._refresh_run_controls()
 
     def _render_accounts(self) -> None:
-        for child in self.acc_list.winfo_children():
-            child.destroy()
-        self._row_frames.clear()
-
-        if not self.accounts:
-            ctk.CTkLabel(
-                self.acc_list,
-                text='还没有配置账号。点击「+ 新增账号」开始，写入后会在 .env 生成 ACCOUNT_N_* 字段。',
-                font=FONT,
-                text_color=MUTED,
-                wraplength=760,
-                justify='left',
-            ).pack(anchor='w', padx=10, pady=24)
-            return
-
-        for acc in self.accounts:
-            row = ctk.CTkFrame(self.acc_list, corner_radius=6, height=34)
-            row.pack(fill='x', pady=3)
-            row.pack_propagate(False)
-            self._row_frames[acc['slot']] = row
-
-            creds = []
-            creds.append('密码' if acc['has_password'] else '免密')
-            if acc['has_totp']:
-                creds.append('TOTP')
-            if acc['has_recovery_email']:
-                creds.append('恢复邮箱')
-
-            proxy = acc['proxy_url'] or '—'
-            if acc['proxy_url'] and acc['proxy_port']:
-                proxy = f"{acc['proxy_url']}:{acc['proxy_port']}"
-
-            for text, width in (
-                (acc['email'], 320),
-                (acc['geo_locale'], 70),
-                (acc['lang_code'], 90),
-                (proxy, 190),
-                (' / '.join(creds), 150),
-            ):
-                ctk.CTkLabel(row, text=text, width=width, anchor='w', font=FONT).pack(side='left', padx=2)
-
-            self._bind_row_click(row, acc['slot'])
-        self._paint_selection()
-
-    def _bind_row_click(self, widget: tk.Misc, slot: int) -> None:
-        widget.bind('<Button-1>', lambda _e: self._select(slot))
-        for child in widget.winfo_children():
-            self._bind_row_click(child, slot)
+        self.account_table.set_accounts(self.accounts, self.selected_slot)
 
     def _select(self, slot: int) -> None:
         self.selected_slot = slot
@@ -377,9 +327,7 @@ class App(ctk.CTk):
         self._refresh_run_controls()
 
     def _paint_selection(self) -> None:
-        for slot, row in self._row_frames.items():
-            selected = slot == self.selected_slot
-            row.configure(fg_color=(SELECT if selected else PANEL))
+        self.account_table.select(self.selected_slot)
 
     # --- account dialog
     def _add_account(self) -> None:
@@ -751,7 +699,7 @@ class App(ctk.CTk):
         self._paint_worker_cells()
         ui_theme.style_segmented(self.preset_bar, self.preset_var.get())
 
-    def _save_tasks(self) -> None:
+    def _save_tasks(self, quiet: bool = False) -> bool:
         simple = {
             'headless': self.var_headless.get(),
             'debugLogs': self.var_debug.get(),
@@ -766,9 +714,11 @@ class App(ctk.CTk):
             cs.save(CONFIG_PATH, self.config_data)
         except Exception as exc:  # noqa: BLE001
             messagebox.showerror('保存失败', f'写入 config.json 出错：\n{exc}')
-            return
-        self._set_status(f'已保存 config.json（旧版本已备份为 config.json.bak）', SUCCESS)
+            return False
+        if not quiet:
+            self._set_status('已保存任务设置', SUCCESS)
         self._refresh_browser_status()
+        return True
 
     def _refresh_browser_status(self) -> None:
         """Show whether the configured browser channel is actually usable."""
@@ -867,7 +817,7 @@ class App(ctk.CTk):
         ui_theme.secondary_button(log_head, '清空', self._clear_log,
                                   width=70, font=FONT_SMALL).pack(side='right', padx=(0, 10))
 
-        self.log = ctk.CTkTextbox(frame, font=FONT_MONO, wrap='none', activate_scrollbars=True)
+        self.log = ctk.CTkTextbox(frame, font=FONT_MONO, wrap='word', activate_scrollbars=True)
         self.log.pack(fill='both', expand=True, padx=16, pady=(0, 16))
         self.log.tag_config('error', foreground='#C0392B')
         self.log.tag_config('warn', foreground='#B9770E')
@@ -947,6 +897,9 @@ class App(ctk.CTk):
                 f'缺少 dist/index.js。\n\n请先在项目目录执行：\n\n  npm install\n  npm run build\n\n路径：{ENTRY_JS}',
             )
             return
+        # 启动始终使用当前界面选项，避免未点保存时仍用旧的 headless=true。
+        if not self._save_tasks(quiet=True):
+            return
         if str((self.config_data or {}).get('browserChannel') or 'chromium') == 'chrome' \
                 and not detect_system_chrome():
             messagebox.showwarning(
@@ -1000,6 +953,8 @@ class App(ctk.CTk):
         self.stat_state.configure(text='运行中')
         self.stat_points.configure(text='0')
         self._append_log(f'$ node {os.path.relpath(ENTRY_JS, ROOT)}   [{scope}]', 'info')
+        mode = '无头模式（不显示窗口）' if self.config_data['headless'] else '窗口模式（显示浏览器）'
+        self._append_log(f'浏览器运行方式：{mode}', 'info')
         self._refresh_run_controls()
         self._set_status('任务运行中…', ACCENT)
 

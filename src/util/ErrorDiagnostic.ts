@@ -6,6 +6,7 @@ import { formatLocalTimestamp } from '../logging/Logger'
 
 interface UnknownPageDiagnosticOptions {
     platform: 'mobile' | 'desktop'
+    category?: 'unknown-login-pages' | 'rewards-pages'
 }
 
 function safePathSegment(value: string, fallback: string): string {
@@ -18,7 +19,7 @@ function safePathSegment(value: string, fallback: string): string {
     return sanitized || fallback
 }
 
-function unknownPageOutputDir(rawUrl: string, capturedAt: string, platform: string): string {
+function unknownPageOutputDir(rawUrl: string, capturedAt: string, platform: string, category: string): string {
     let hostname = 'unknown-host'
     let pathname = 'root'
 
@@ -34,7 +35,7 @@ function unknownPageOutputDir(rawUrl: string, capturedAt: string, platform: stri
     const urlFolder = `${pathname}-${urlHash}`
     const captureFolder = `${capturedAt.replace(/[:.]/g, '-')}-${platform}`
 
-    return path.join(process.cwd(), 'diagnostics', 'unknown-login-pages', hostname, urlFolder, captureFolder)
+    return path.join(process.cwd(), 'diagnostics', category, hostname, urlFolder, captureFolder)
 }
 
 export async function errorDiagnostic(page: Page, error: Error): Promise<void> {
@@ -81,13 +82,22 @@ ${error.stack || 'No stack trace available'}
 
 export async function unknownPageDiagnostic(
     page: Page,
-    { platform }: UnknownPageDiagnosticOptions
+    { platform, category = 'unknown-login-pages' }: UnknownPageDiagnosticOptions
 ): Promise<string | null> {
     if (!page || page.isClosed()) return null
 
     const capturedAt = new Date().toISOString()
     const rawUrl = page.url()
-    const outputDir = unknownPageOutputDir(rawUrl, capturedAt, platform)
+    let safeUrl = rawUrl
+    try {
+        const parsed = new URL(rawUrl)
+        parsed.search = ''
+        parsed.hash = ''
+        safeUrl = parsed.toString()
+    } catch {
+        // Keep malformed URLs local in diagnostics; do not send them anywhere.
+    }
+    const outputDir = unknownPageOutputDir(safeUrl, capturedAt, platform, category)
 
     try {
         await fs.mkdir(outputDir, { recursive: true })
@@ -98,7 +108,7 @@ export async function unknownPageDiagnostic(
         ])
 
         const metadata = {
-            url: rawUrl,
+            url: safeUrl,
             capturedAt,
             platform,
             htmlCaptured: htmlResult.status === 'fulfilled',
@@ -125,7 +135,7 @@ export async function unknownPageDiagnostic(
         }
 
         await Promise.all(writes)
-        console.log(`Unknown login page diagnostics saved to: ${outputDir}`)
+        console.log(`Page diagnostics saved to: ${outputDir}`)
         return outputDir
     } catch (error) {
         console.error('Unable to create unknown login page diagnostics:', error)

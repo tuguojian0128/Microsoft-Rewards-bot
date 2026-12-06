@@ -13,18 +13,26 @@ import type { AppUserData } from '../interface/AppUserData'
 import type { AppEarnablePoints, BrowserEarnablePoints } from '../interface/Points'
 import type { AppDashboardData } from '../interface/AppDashBoardData'
 import { detectFlyoutBotWarning, mapFlyoutToDashboard, type RewardsFlyoutData } from './FlyoutDashboard'
+import { inspectRewardsPage, rewardsPageFailure, waitForRewardsDashboard } from './RewardsPage'
+import { unknownPageDiagnostic } from '../util/ErrorDiagnostic'
 
 export default class BrowserFunc {
     private bot: MicrosoftRewardsBot
 
     private rewardsDeploymentId = ''
 
-    private useFlyoutDashboardFallback = false
+    private flyoutFallbackScopes = new Set<string>()
 
-    private botMetricsLoggedPlatforms = new Set<string>()
+    private flyoutDetectionStates = new Map<string, string>()
+
+    private botWarningStates = new Map<string, string>()
 
     constructor(bot: MicrosoftRewardsBot) {
         this.bot = bot
+    }
+
+    private dashboardScope(): string {
+        return `${this.bot.currentAccountEmail ?? ''}:${this.bot.isMobile ? 'MOBILE' : 'DESKTOP'}`
     }
 
     async getDashboardData(cookies?: Cookie[]): Promise<DashboardData> {
@@ -32,7 +40,8 @@ export default class BrowserFunc {
         delete fingerprintHeaders['Cookie']
         delete fingerprintHeaders['cookie']
 
-        if (!this.useFlyoutDashboardFallback) {
+        const scope = this.dashboardScope()
+        if (!this.flyoutFallbackScopes.has(scope)) {
             let primaryError: unknown
 
             for (let attempt = 1; attempt <= 2; attempt++) {
@@ -59,7 +68,7 @@ export default class BrowserFunc {
                 } catch (error) {
                     primaryError = error
                     if (attempt === 1) {
-                        this.bot.logger.warn(
+                        this.bot.logger.debug(
                             this.bot.isMobile,
                             'GET-DASHBOARD-DATA',
                             `主接口请求失败，正在重试一次 | 信息=${this.errorMessage(error)}`
@@ -69,8 +78,8 @@ export default class BrowserFunc {
                 }
             }
 
-            this.useFlyoutDashboardFallback = true
-            this.bot.logger.warn(
+            this.flyoutFallbackScopes.add(scope)
+            this.bot.logger.debug(
                 this.bot.isMobile,
                 'GET-DASHBOARD-DATA',
                 `重试后主接口仍不可用，改用 Bing flyout 兜底 | 信息=${this.errorMessage(primaryError)}`
@@ -100,13 +109,33 @@ export default class BrowserFunc {
 
             await this.applyResponseCookies(URLs.bing.rewardsFlyoutUserInfo, response.headers['set-cookie'])
 
-            const detection = detectFlyoutBotWarning(response.data)
-            this.bot.logger.warn(
-                this.bot.isMobile,
-                'GET-DASHBOARD-DATA',
-                `使用 Bing flyout 部分仪表板 | 疑似受限=${detection.likelyLimited} | bot标记=${detection.hasBotProfileMarkers} | 活动折叠=${detection.hasCollapsedActivities}`
-            )
             const mappedDashboard = mapFlyoutToDashboard(response.data)
+            const detection = detectFlyoutBotWarning(response.data)
+            const scope = this.dashboardScope()
+            const previousDetection = this.flyoutDetectionStates.get(scope)
+            const detectionState = JSON.stringify([
+                detection.likelyLimited,
+                detection.hasBotProfileMarkers,
+                detection.hasCollapsedActivities
+            ])
+
+            if (previousDetection === undefined) {
+                this.bot.logger.info(
+                    this.bot.isMobile,
+                    'GET-DASHBOARD-DATA',
+                    '已通过 Bing 备用接口获取积分和可用任务数据（部分仪表板）'
+                )
+            }
+            if (previousDetection !== detectionState) {
+                this.flyoutDetectionStates.set(scope, detectionState)
+                const message =
+                    `Bing 备用接口检测状态 | 疑似受限=${detection.likelyLimited} | bot标记=${detection.hasBotProfileMarkers} | 活动折叠=${detection.hasCollapsedActivities}`
+                if (detection.hasBotProfileMarkers || detection.hasCollapsedActivities) {
+                    this.bot.logger.warn(this.bot.isMobile, 'GET-DASHBOARD-DATA', message)
+                } else if (previousDetection !== undefined) {
+                    this.bot.logger.info(this.bot.isMobile, 'GET-DASHBOARD-DATA', message)
+                }
+            }
             this.logBotDetectionMetrics(mappedDashboard)
             return mappedDashboard
         } catch (error) {
@@ -126,18 +155,19 @@ export default class BrowserFunc {
         const warningNames = (data.dashboard?.userWarnings ?? [])
             .map(warning => warning?.name)
             .filter((name): name is string => Boolean(name))
-        const platform = this.bot.isMobile ? 'MOBILE' : 'DESKTOP'
-        const firstTime = !this.botMetricsLoggedPlatforms.has(platform)
-        this.botMetricsLoggedPlatforms.add(platform)
+        const scope = this.dashboardScope()
+        const warningState = [...warningNames].sort().join(', ')
+        const previousWarnings = this.botWarningStates.get(scope)
+        this.botWarningStates.set(scope, warningState)
 
         const message =
             `机器人检测指标 | serpbotscore=${score ?? '未知'} | 更新时间=${
                 scoreUpdated ? String(scoreUpdated).slice(0, 16) : '未知'
             } | userWarnings=${warningNames.length > 0 ? warningNames.join(', ') : '无'}`
 
-        if (warningNames.length > 0) {
+        if (warningNames.length > 0 && previousWarnings !== warningState) {
             this.bot.logger.warn(this.bot.isMobile, 'GET-DASHBOARD-DATA', message)
-        } else if (firstTime) {
+        } else if (previousWarnings !== warningState) {
             this.bot.logger.info(this.bot.isMobile, 'GET-DASHBOARD-DATA', message)
         } else {
             this.bot.logger.debug(this.bot.isMobile, 'GET-DASHBOARD-DATA', message)
@@ -310,31 +340,63 @@ export default class BrowserFunc {
             // first-time welcome modal blocks the dashboard from rendering
             await this.dismissRewardsWelcomeDialog(page)
 
-            const earnDom = await page.content()
-            const earnRaw = await this.fetchBootstrapHtml(page, URLs.rewards.earn, '/earn')
+            // domcontentloaded 只表示 HTML 已到达，登录重定向与异步首页可能还未完成。
+            const pageReady = await waitForRewardsDashboard(page, {
+                headless: this.bot.config.headless,
+                initialTimeout: 15000,
+                onManualLogin: message => this.bot.logger.warn(this.bot.isMobile, 'LOGIN-WAIT', message)
+            })
+            if (!pageReady) {
+                this.bot.logger.info(
+                    this.bot.isMobile, 'BOOTSTRAP', '积分页渲染标记尚未就绪，继续检查页面响应中的账户数据'
+                )
+            }
 
-            this.rewardsDeploymentId = this.bot.browser.react.buildId(earnRaw || earnDom) ?? ''
+            const readSources = async (): Promise<string[]> => {
+                const dom = await page.content()
+                const earn = await this.fetchBootstrapHtml(page, URLs.rewards.earn, '/earn')
+                const dashboard = await this.fetchBootstrapHtml(page, URLs.rewards.dashboard, '/dashboard')
+                return [earn, dom, dashboard].filter(Boolean)
+            }
+            const hasDashboard = (snapshot: PageSnapshot, sources: string[]): boolean =>
+                /\bid=["']dailyset["']/i.test(sources.join('\n')) ||
+                (typeof snapshot.account.availablePoints === 'number' && Number.isFinite(snapshot.account.availablePoints))
 
+            let sources = await readSources()
+            let snapshot = this.bot.browser.react.snapshotPage(sources)
+            if (!hasDashboard(snapshot, sources)) {
+                const state = await inspectRewardsPage(page)
+                if (!this.bot.config.headless && state.kind === 'rewards') {
+                    this.bot.logger.warn(
+                        this.bot.isMobile, 'PAGE-DATA',
+                        `${rewardsPageFailure(state)} 浏览器保留 60 秒供查看，页面数据恢复后自动继续。`
+                    )
+                    await page.bringToFront().catch(() => {})
+                    // This is a page-data retry, not an invented verification challenge.
+                    const recovered = await waitForRewardsDashboard(page, {
+                        headless: true, initialTimeout: 60000, onManualLogin: () => {}
+                    })
+                    if (recovered) {
+                        sources = await readSources()
+                        snapshot = this.bot.browser.react.snapshotPage(sources)
+                    }
+                }
+                if (!hasDashboard(snapshot, sources)) {
+                    const diagnosticPath = await unknownPageDiagnostic(page, {
+                        platform: this.bot.isMobile ? 'mobile' : 'desktop',
+                        category: 'rewards-pages'
+                    })
+                    const diagnosticHint = `本地页面诊断：${diagnosticPath ?? '未能写入诊断文件'}`
+                    throw new Error(`${rewardsPageFailure(await inspectRewardsPage(page))} ${diagnosticHint}`)
+                }
+            }
+
+            this.rewardsDeploymentId = this.bot.browser.react.buildId(sources.join('\n')) ?? ''
             this.bot.nextRouterStateTree = this.bot.browser.react.routerStateTree('earn')
-
-            // pull /dashboard HTML to capture chunks that /earn doesn't show
-            const dashboardHtml = await this.fetchBootstrapHtml(page, URLs.rewards.dashboard, '/dashboard')
-
-            const sources = [earnRaw, earnDom, dashboardHtml].filter(Boolean)
-            const snapshot = this.bot.browser.react.snapshotPage(sources)
             this.bot.reactSnapshot = snapshot
             if (this.bot.isMobile) this.bot.reactSnapshots.mobile = snapshot
             else this.bot.reactSnapshots.desktop = snapshot
-
-            // discovered from chunks referenced by either page
             this.bot.nextActions = await this.resolveActionIds(page, sources)
-
-            const dashboardRendered = /<section\b[^>]*\bid=["']dailyset["']/i.test(sources.join('\n'))
-            if (!dashboardRendered) {
-                throw new Error(
-                    'Rewards dashboard did not render (no section#dailyset) - likely a login/redirect issue, aborting'
-                )
-            }
 
             if (!this.bot.reactSnapshot.offers.length) {
                 this.bot.logger.warn(

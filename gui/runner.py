@@ -19,6 +19,7 @@ import platform_compat as pc
 CHROMIUM_REVISION = '1228'
 
 ANSI_RE = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
+LEVEL_RE = re.compile(r'\[(ERROR|WARN|WARNING|INFO|DEBUG)\]', re.IGNORECASE)
 BALANCE_RE = re.compile(r'currentBalance=(\d+)')
 GAIN_RE = re.compile(r'pointsGained=(\d+)')
 EMAIL_RE = re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+')
@@ -30,10 +31,18 @@ def strip_ansi(text: str) -> str:
 
 def classify(line: str) -> str:
     upper = line.upper()
-    if '[ERROR]' in upper or ' ERROR' in upper or '失败' in line:
-        return 'error'
-    if '[WARN]' in upper or ' WARNING' in upper or '警告' in line:
-        return 'warn'
+    level = LEVEL_RE.search(strip_ansi(line))
+    if level:
+        explicit = level.group(1).upper()
+        if explicit == 'ERROR':
+            return 'error'
+        if explicit in ('WARN', 'WARNING'):
+            return 'warn'
+    else:
+        if ' ERROR' in upper or '失败' in line:
+            return 'error'
+        if ' WARNING' in upper or '警告' in line:
+            return 'warn'
     if '成功' in line or 'COLLECTED' in upper or 'POINTSGAINED' in upper:
         return 'ok'
     return 'info'

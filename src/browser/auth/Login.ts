@@ -12,6 +12,7 @@ import { TotpLogin } from './methods/Totp2FALogin'
 import { CodeLogin } from './methods/GetACodeLogin'
 import { RecoveryLogin } from './methods/RecoveryEmailLogin'
 import { canPromptForInput } from './methods/LoginUtils'
+import { waitForManualVerification } from '../RewardsPage'
 
 import type { Account } from '../../interface/Account'
 
@@ -155,7 +156,7 @@ export class Login {
                 previousState = state
 
                 if (state === 'LOGGED_IN') {
-                    this.bot.logger.info(this.bot.isMobile, 'LOGIN', '登录成功')
+                    this.bot.logger.info(this.bot.isMobile, 'LOGIN', '已到达 Bing/Rewards 页面，正在确认账户数据')
                     break
                 }
 
@@ -532,6 +533,21 @@ export class Login {
 
     private async handleState(state: LoginState, page: Page, account: Account): Promise<boolean> {
         this.bot.logger.debug(this.bot.isMobile, 'HANDLE-STATE', `处理状态: ${state}`)
+
+        if (!this.bot.config.headless && !canPromptForInput()) {
+            const manualSelector = state === 'EMAIL_VERIFICATION_INPUT'
+                ? this.selectors.emailVerificationInput
+                : state === 'OTP_CODE_ENTRY'
+                  ? this.selectors.otpCodeEntry
+                  : state === '2FA_TOTP' && !account.totpSecret
+                    ? `${this.selectors.totpInput}, ${this.selectors.totpInputOld}`
+                    : null
+            if (manualSelector) {
+                await waitForManualVerification(page, manualSelector, message =>
+                    this.bot.logger.warn(this.bot.isMobile, 'LOGIN-WAIT', message))
+                return true
+            }
+        }
 
         switch (state) {
             case 'ACCOUNT_LOCKED': {
@@ -973,7 +989,7 @@ export class Login {
         const loginRewardsSuccess = rewardsHostname === 'bing.com' || rewardsHostname.endsWith('.bing.com')
         if (loginRewardsSuccess) {
             if (rewardsHostname === 'rewards.bing.com') {
-                this.bot.logger.info(this.bot.isMobile, 'LOGIN', '成功登录Microsoft Rewards')
+                this.bot.logger.info(this.bot.isMobile, 'LOGIN', '已到达 Microsoft Rewards，继续校验账户数据')
             } else {
                 this.bot.logger.info(
                     this.bot.isMobile,
@@ -982,7 +998,7 @@ export class Login {
                 )
             }
         } else {
-            this.bot.logger.warn(this.bot.isMobile, 'LOGIN', '无法验证奖励仪表板，假定登录有效')
+            this.bot.logger.warn(this.bot.isMobile, 'LOGIN', '尚未确认积分首页登录状态，将等待首页加载或人工完成验证')
         }
 
         // Dismiss at rewards dashboard
@@ -1051,8 +1067,15 @@ export class Login {
 
                     this.bot.logger.debug(this.bot.isMobile, 'LOGIN-BING', `找到个人资料元素: ${signedIn}`)
 
-                    if (signedIn || this.bot.isMobile) {
+                    if (signedIn) {
                         this.bot.logger.info(this.bot.isMobile, 'LOGIN-BING', 'Bing会话验证成功')
+                        return
+                    }
+                    if (this.bot.isMobile) {
+                        this.bot.logger.info(
+                            this.bot.isMobile, 'LOGIN-BING',
+                            '已到达 Bing 页面，未识别到个人资料元素；继续通过 Rewards 账户数据确认登录'
+                        )
                         return
                     }
                 }

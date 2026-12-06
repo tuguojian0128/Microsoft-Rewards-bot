@@ -25,7 +25,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $Root      = Split-Path -Parent $ScriptDir
 $Out       = Join-Path $Root 'build_out'
 $AppName   = 'Microsoft Rewards 助手'
-$Version   = '2026.12.6.1'
+$Version   = '2026.12.6.2'
 $Arch      = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
 
 function Say  ($m) { Write-Host "`n==> $m" -ForegroundColor Cyan }

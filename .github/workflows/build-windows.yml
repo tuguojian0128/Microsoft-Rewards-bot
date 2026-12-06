@@ -20,6 +20,25 @@ jobs:
       - name: Build with bundled browser
         shell: pwsh
         run: ./build/build_windows.ps1 -WithChromium
+      - name: Check desktop behavior
+        shell: pwsh
+        run: |
+          $stage = Get-ChildItem build_out -Directory | Where-Object Name -like '*-win-x64' | Select-Object -First 1
+          $node = "$($stage.FullName)/runtime/node/node.exe"
+          & $node build/check_dashboard_fallback.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $node build/check_run_status.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $node build/check_login_startup.cjs $stage.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $node build/check_mobile_viewport.cjs $stage.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.venv/Scripts/python.exe build/check_gui_startup.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.venv/Scripts/python.exe build/check_log_severity.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.venv/Scripts/python.exe build/check_account_table.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Launch bundled browser and build installer
         shell: pwsh
         run: |
@@ -33,6 +52,7 @@ jobs:
           name: windows-installer
           path: build_out/*Setup.exe
       - name: Upload release
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,9 +74,19 @@ jobs:
         run: |
           ROOT="$PWD/build_out/pyi/Microsoft Rewards 助手.app/Contents/Resources/app"
           "$ROOT/runtime/node/node" build/check_browser.cjs "$ROOT"
+          "$ROOT/runtime/node/node" build/check_dashboard_fallback.cjs
+          "$ROOT/runtime/node/node" build/check_run_status.cjs
+          "$ROOT/runtime/node/node" build/check_login_startup.cjs "$ROOT"
+          "$ROOT/runtime/node/node" build/check_mobile_viewport.cjs "$ROOT"
+          .venv/bin/python build/check_gui_startup.py
+          .venv/bin/python build/check_log_severity.py
+          .venv/bin/python build/check_account_table.py
+          MRS_SELFTEST=1 "build_out/pyi/Microsoft Rewards 助手.app/Contents/MacOS/Microsoft Rewards 助手"
       - name: Upload release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "build_out/Microsoft Rewards 助手-2026.12.6.1-macos-arm64.dmg" build_out/Microsoft-Rewards-Assistant-2026.12.6.1-macos-arm64.dmg
-          gh release upload "$GITHUB_REF_NAME" build_out/Microsoft-Rewards-Assistant-2026.12.6.1-macos-arm64.dmg --clobber
+          ARCH="$(uname -m)"
+          cp "build_out/Microsoft Rewards 助手-${GITHUB_REF_NAME}-macos-${ARCH}.dmg" "build_out/Microsoft-Rewards-Assistant-${GITHUB_REF_NAME}-macos-${ARCH}.dmg"
+          gh release upload "$GITHUB_REF_NAME" "build_out/Microsoft-Rewards-Assistant-${GITHUB_REF_NAME}-macos-${ARCH}.dmg" --clobber

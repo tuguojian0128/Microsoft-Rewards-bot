@@ -289,7 +289,7 @@ export const AccountSchema = z.object({
 
 const defaultConfig: Config = {
     sessionPath: 'sessions',
-    headless: true,
+    headless: false,
     browserChannel: 'chromium',
     clusters: 1,
     errorDiagnostics: true,

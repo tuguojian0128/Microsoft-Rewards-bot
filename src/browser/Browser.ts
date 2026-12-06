@@ -8,6 +8,7 @@ import { fingerprintMatchesLocale } from '../util/Locale'
 import { formatBrowserProxyServer } from '../util/Proxy'
 import { UserAgentManager } from './UserAgent'
 import { URLs } from '../constants/urls'
+import { fitVisibleMobileViewport } from './Viewport'
 
 import type { Account } from '../interface/Account'
 
@@ -212,6 +213,8 @@ class Browser {
                 fingerprint =
                     (reuseFingerprint && savedFingerprint) ||
                     (await this.generateFingerprint(this.bot.isMobile))
+
+                fingerprint = fitVisibleMobileViewport(fingerprint, this.bot.isMobile, headless)
 
                 const screen = fingerprint.fingerprint.screen
 
