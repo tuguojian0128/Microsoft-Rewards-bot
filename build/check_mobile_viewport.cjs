@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { fitVisibleMobileViewport } = require('../dist/browser/Viewport');
+const { closeSessionStore } = require('../dist/util/SessionStore');
 const { FingerprintGenerator } = require('fingerprint-generator');
 
 async function main() {
@@ -55,7 +56,8 @@ async function main() {
         const browser = context?.browser();
         await context?.close();
         await browser?.close();
-        fs.rmSync(tmp, { recursive: true, force: true });
+        closeSessionStore();
+        await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
 }
 
