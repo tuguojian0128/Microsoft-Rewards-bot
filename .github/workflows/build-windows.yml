@@ -11,7 +11,7 @@ on:
     branches: [main, master]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -43,3 +43,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+
+      - name: Attach tagged Windows build to release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem build_out/*win-x64.zip | Select-Object -First 1
+          $asset = Join-Path $env:RUNNER_TEMP "MRS-Assistant-$env:GITHUB_REF_NAME-win-x64.zip"
+          Copy-Item $zip.FullName $asset
+          gh release upload $env:GITHUB_REF_NAME $asset --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
