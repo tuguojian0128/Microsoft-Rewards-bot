@@ -1,5 +1,6 @@
 const path = require('path');
 const root = path.resolve(process.argv[2]);
+const timer = setTimeout(()=>{console.error('Browser launch check timed out');process.exit(1)},60000);
 process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(root, 'ms-playwright');
 require(path.join(root, 'node_modules/impit'));
 (async () => {
@@ -10,4 +11,5 @@ require(path.join(root, 'node_modules/impit'));
  if(await page.title() !== 'bundled-browser-ok') throw Error('Browser smoke test failed');
  console.log('Bundled browser launch OK:', await browser.version());
  await browser.close();
+ clearTimeout(timer);
 })().catch(e=>{console.error(e);process.exit(1)});
