@@ -23,7 +23,7 @@ GUI = os.path.join(ROOT, 'gui')
 ASSETS = os.path.join(ROOT, 'assets')
 
 APP_NAME = 'Microsoft Rewards 助手'
-APP_VERSION = '2026.12.6.2'
+APP_VERSION = '2026.12.6.3'
 BUNDLE_ID = 'cn.hs2049.mrsassistant'
 
 # 随包的数据文件（相对 ROOT 的路径 -> 包内目标目录）

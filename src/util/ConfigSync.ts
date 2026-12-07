@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { getDataRoot } from './RuntimePaths'
 
 export interface SyncReport {
     configPath: string
@@ -31,6 +32,7 @@ function resolveProjectFile(filename: string, projectRoot: string): string | und
 }
 
 export function resolveConfigPath(projectRoot: string = getProjectRoot()): string {
+    if (process.env.MRS_DATA_DIR?.trim()) return path.join(getDataRoot(), 'config.json')
     return resolveProjectFile('config.json', projectRoot) ?? path.join(projectRoot, 'config.json')
 }
 

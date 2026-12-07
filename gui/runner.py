@@ -80,6 +80,8 @@ class BotRunner:
         env['PLAYWRIGHT_BROWSERS_PATH'] = bundled if os.path.isdir(bundled) else os.path.join(pc.data_root(), 'ms-playwright')
         if env_overrides:
             env.update(env_overrides)
+        # 后端所有可写文件使用同一个目录，不从只读安装路径推断数据位置。
+        env['MRS_DATA_DIR'] = os.path.abspath(cwd)
 
         self.proc = subprocess.Popen(
             [node_exe, entry],

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
+import { getDataRoot } from './RuntimePaths'
 
 import type { BrowserContext } from 'patchright'
 import type { BrowserFingerprintWithHeaders } from 'fingerprint-generator'
@@ -45,7 +46,7 @@ function removeExpiredCookies(storageState: StorageState): {
 function getDb(sessionPath: string): DatabaseSync {
     if (db) return db
 
-    const dir = path.resolve(process.cwd(), sessionPath)
+    const dir = path.resolve(getDataRoot(), sessionPath)
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
     try {
         fs.chmodSync(dir, 0o700)

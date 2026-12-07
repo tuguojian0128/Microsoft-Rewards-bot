@@ -3,6 +3,7 @@ import path from 'path'
 import { createHash } from 'crypto'
 import type { Page } from 'patchright'
 import { formatLocalTimestamp } from '../logging/Logger'
+import { getDataRoot } from './RuntimePaths'
 
 interface UnknownPageDiagnosticOptions {
     platform: 'mobile' | 'desktop'
@@ -35,14 +36,14 @@ function unknownPageOutputDir(rawUrl: string, capturedAt: string, platform: stri
     const urlFolder = `${pathname}-${urlHash}`
     const captureFolder = `${capturedAt.replace(/[:.]/g, '-')}-${platform}`
 
-    return path.join(process.cwd(), 'diagnostics', category, hostname, urlFolder, captureFolder)
+    return path.join(getDataRoot(), 'diagnostics', category, hostname, urlFolder, captureFolder)
 }
 
 export async function errorDiagnostic(page: Page, error: Error): Promise<void> {
     try {
         const timestamp = formatLocalTimestamp(new Date(), true).replace(/[:. ]/g, '-')
         const folderName = `error-${timestamp}`
-        const outputDir = path.join(process.cwd(), 'diagnostics', folderName)
+        const outputDir = path.join(getDataRoot(), 'diagnostics', folderName)
 
         if (!page) {
             return

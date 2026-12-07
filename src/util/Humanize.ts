@@ -3,11 +3,11 @@ import path from 'node:path'
 
 import type { MicrosoftRewardsBot } from '../index'
 import type { HumanizeConfig, QuietHoursRule } from '../interface/Config'
-import { getProjectRoot } from './ConfigSync'
+import { getDataRoot } from './RuntimePaths'
 
 const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 
-const STATE_FILE = path.join(getProjectRoot(), 'logs', 'last-success.txt')
+const stateFile = (): string => path.join(getDataRoot(), 'logs', 'last-success.txt')
 
 let bot: MicrosoftRewardsBot | null = null
 
@@ -36,7 +36,7 @@ export function shouldSkipRunToday(): boolean {
     if (!enabled() || !humanizeConfig()?.skipWhenCompletedToday) return false
 
     try {
-        return fs.readFileSync(STATE_FILE, 'utf8').trim() === todayKey()
+        return fs.readFileSync(stateFile(), 'utf8').trim() === todayKey()
     } catch {
         return false
     }
@@ -44,8 +44,9 @@ export function shouldSkipRunToday(): boolean {
 
 export function markRunSucceeded(): void {
     try {
-        fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true })
-        fs.writeFileSync(STATE_FILE, todayKey())
+        const target = stateFile()
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        fs.writeFileSync(target, todayKey())
     } catch {
         // 状态文件写入失败不影响主流程
     }

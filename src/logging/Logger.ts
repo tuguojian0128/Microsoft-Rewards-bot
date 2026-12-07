@@ -7,7 +7,7 @@ import { sendNtfy } from './Ntfy'
 import { sendTelegram } from './Telegram'
 import type { MicrosoftRewardsBot } from '../index'
 import { errorDiagnostic } from '../util/ErrorDiagnostic'
-import { getProjectRoot } from '../util/Load'
+import { getDataRoot } from '../util/RuntimePaths'
 import type { LogFilter } from '../interface/Config'
 
 export type Platform = boolean | 'main'
@@ -66,6 +66,13 @@ const LOG_RETENTION_DAYS = 90
  * 日志文件目录（首次写入时解析，避免每条日志都做磁盘检查）
  */
 let logFileDir: string | null = null
+let fileLoggingUnavailable = false
+
+function disableFileLogging(error: unknown): void {
+    fileLoggingUnavailable = true
+    const code = (error as NodeJS.ErrnoException | null)?.code ?? 'UNKNOWN'
+    console.warn(`[Logger] 文件日志暂不可用（${code}），本次运行继续在界面显示日志。目录：${path.join(getDataRoot(), 'logs')}`)
+}
 
 function cleanOldLogFiles(logDir: string): void {
     const cutoff = Date.now() - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000
@@ -89,17 +96,17 @@ function cleanOldLogFiles(logDir: string): void {
 }
 
 function getLogFilePath(now: Date): string | null {
+    if (fileLoggingUnavailable) return null
     try {
         if (!logFileDir) {
-            logFileDir = path.join(getProjectRoot(), 'logs')
+            logFileDir = path.join(getDataRoot(), 'logs')
             fs.mkdirSync(logFileDir, { recursive: true })
             cleanOldLogFiles(logFileDir)
         }
         const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
         return path.join(logFileDir, `${date}.log`)
     } catch (error) {
-        console.error('[Logger] 创建日志目录失败:', error)
-        logFileDir = null
+        disableFileLogging(error)
         return null
     }
 }
@@ -124,7 +131,7 @@ function writeLogToFile(logContent: string): void {
         if (!logFilePath) return
         fs.appendFileSync(logFilePath, `${formatLocalTimestamp(new Date(), true)} ${logContent}\n`, 'utf8')
     } catch (error) {
-        console.error('[Logger] 写入日志文件失败:', error)
+        disableFileLogging(error)
     }
 }
 

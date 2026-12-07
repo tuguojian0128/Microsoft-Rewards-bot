@@ -4,6 +4,7 @@ import path from 'path'
 import type { Account, AccountProxy, ConfigSaveFingerprint } from '../interface/Account'
 import type { Config } from '../interface/Config'
 import { validateAccounts, validateConfig } from './Validator'
+import { getDataRoot } from './RuntimePaths'
 
 let configCache: Config
 let envLoaded = false
@@ -25,6 +26,7 @@ export function getProjectRoot(): string {
 function resolveProjectFile(filename: string): string | undefined {
     const root = getProjectRoot()
     const candidates = [
+        path.join(getDataRoot(), filename),
         path.join(process.cwd(), filename),
         path.join(root, filename),
         path.join(root, 'dist', filename),

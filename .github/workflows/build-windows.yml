@@ -25,6 +25,10 @@ jobs:
         run: |
           $stage = Get-ChildItem build_out -Directory | Where-Object Name -like '*-win-x64' | Select-Object -First 1
           $node = "$($stage.FullName)/runtime/node/node.exe"
+          & $node build/check_runtime_paths.cjs $stage.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./.venv/Scripts/python.exe build/check_runner_data_dir.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $node build/check_dashboard_fallback.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $node build/check_run_status.cjs
@@ -73,6 +77,8 @@ jobs:
       - name: Launch bundled browser
         run: |
           ROOT="$PWD/build_out/pyi/Microsoft Rewards 助手.app/Contents/Resources/app"
+          "$ROOT/runtime/node/node" build/check_runtime_paths.cjs "$ROOT"
+          .venv/bin/python build/check_runner_data_dir.py
           "$ROOT/runtime/node/node" build/check_browser.cjs "$ROOT"
           "$ROOT/runtime/node/node" build/check_dashboard_fallback.cjs
           "$ROOT/runtime/node/node" build/check_run_status.cjs

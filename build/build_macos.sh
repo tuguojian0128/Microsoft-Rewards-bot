@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUT="${ROOT}/build_out"
 APP_NAME="Microsoft Rewards 助手"
-VERSION="2026.12.6.2"
+VERSION="2026.12.6.3"
 
 SKIP_NPM=0
 MAKE_DMG=1
